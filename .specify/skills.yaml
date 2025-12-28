@@ -1,0 +1,62 @@
+# Skills Configuration
+# Agentic DevOps System - Multi-Agent Orchestration
+
+version: "1.0.0"
+
+skills:
+  # DevOps Workflow Management
+  - name: devops.create-workflow
+    description: Create a new DevOps workflow
+    command: .specify/commands/devops.create-workflow.md
+    category: workflow
+    tags: [create, workflow, devops]
+
+  - name: devops.workflow-status
+    description: Check the status of a workflow
+    command: .specify/commands/devops.workflow-status.md
+    category: workflow
+    tags: [status, workflow, monitoring]
+
+  - name: devops.agents
+    description: View status of all registered agents
+    command: .specify/commands/devops.agents.md
+    category: agents
+    tags: [agents, status, monitoring]
+
+  # Workflow Operations
+  - name: workflow.start
+    description: Start a pending workflow
+    command: .specify/commands/workflow.start.md
+    category: workflow
+    tags: [start, workflow, execute]
+
+  - name: workflow.resume
+    description: Resume a paused workflow
+    command: .specify/commands/workflow.resume.md
+    category: workflow
+    tags: [resume, workflow, recovery]
+
+  - name: workflow.approve
+    description: Approve or reject a pending approval request
+    command: .specify/commands/workflow.approve.md
+    category: approvals
+    tags: [approve, reject, approval, gate]
+
+categories:
+  workflow:
+    description: Workflow lifecycle management
+    icon: "🔄"
+  agents:
+    description: Agent monitoring and management
+    icon: "🤖"
+  approvals:
+    description: Approval gates and authorization
+    icon: "✅"
+
+aliases:
+  wf-status: devops.workflow-status
+  wf-create: devops.create-workflow
+  wf-start: workflow.start
+  wf-resume: workflow.resume
+  wf-approve: workflow.approve
+  agents: devops.agents

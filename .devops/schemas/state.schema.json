@@ -1,0 +1,339 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "state.schema.json",
+  "title": "DevOps System State",
+  "description": "JSON Schema for .devops/state.json file",
+  "type": "object",
+  "required": ["version", "lastUpdated", "workflows", "tasks", "approvals", "agents", "locks"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Schema version for migrations (semver)"
+    },
+    "lastUpdated": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp of last update"
+    },
+    "workflows": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/workflow"
+      },
+      "description": "Map of workflow ID to workflow object"
+    },
+    "tasks": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/task"
+      },
+      "description": "Map of task ID to task object"
+    },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/approval"
+      },
+      "description": "Map of approval ID to approval object"
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/agent"
+      },
+      "description": "Map of agent ID to agent object"
+    },
+    "locks": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/resourceLock"
+      },
+      "description": "Resource locks to prevent concurrent modifications"
+    }
+  },
+  "definitions": {
+    "workflow": {
+      "type": "object",
+      "required": ["id", "name", "status", "environment", "tasks", "approvals", "initiatedBy", "startedAt", "branch"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "running", "paused", "completed", "failed", "aborted"]
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["sandbox", "staging", "production"]
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "currentTask": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "initiatedBy": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "error": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/definitions/workflowError" }
+          ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "workflowError": {
+      "type": "object",
+      "required": ["code", "message", "taskId", "timestamp", "recoverable"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "taskId": { "type": "string", "format": "uuid" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "recoverable": { "type": "boolean" }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": ["id", "workflowId", "agent", "type", "status", "inputs", "requiresApproval", "createdAt", "retryCount", "maxRetries"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workflowId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "agent": {
+          "type": "string",
+          "enum": ["orchestrator", "builder", "deployer", "validator", "monitor", "auditor", "notifier"]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "build_image", "push_image", "tag_image",
+            "terraform_plan", "terraform_apply", "kubectl_apply", "rollback",
+            "validate_report", "validate_state", "validate_contract",
+            "configure_scrape", "check_health", "collect_metrics", "check_alerts",
+            "aggregate_logs", "generate_report", "trace_workflow",
+            "send_approval_request", "send_alert", "send_completion"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "waiting", "running", "success", "failure", "skipped"]
+        },
+        "inputs": { "type": "object" },
+        "outputs": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object" }
+          ]
+        },
+        "requiresApproval": { "type": "boolean" },
+        "approvalId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "startedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "durationMs": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "retryCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxRetries": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "required": ["id", "workflowId", "taskId", "gateType", "requiredRole", "status", "requestedAt", "timeoutSeconds", "escalated"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workflowId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "taskId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "gateType": {
+          "type": "string",
+          "enum": ["production_deploy", "infrastructure_destroy", "secrets_rotation", "database_migration", "pr_merge", "workflow_resume"]
+        },
+        "requiredRole": {
+          "type": "string",
+          "enum": ["platform_owner", "orchestrator_approver", "operator", "observer"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "expired"]
+        },
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "decidedBy": {
+          "type": ["string", "null"]
+        },
+        "decidedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "decision": {
+          "type": ["string", "null"],
+          "enum": ["approve", "reject", null]
+        },
+        "comments": {
+          "type": ["string", "null"]
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "escalated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["id", "type", "status", "capabilities", "version", "lastHeartbeat", "config"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["orchestrator", "builder", "deployer", "validator", "monitor", "auditor", "notifier"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["idle", "busy", "offline", "error"]
+        },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "version": { "type": "string" },
+        "lastHeartbeat": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "currentTaskId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "config": { "$ref": "#/definitions/agentConfig" }
+      }
+    },
+    "agentConfig": {
+      "type": "object",
+      "required": ["taskTimeoutMs", "maxConcurrency", "retryPolicy"],
+      "properties": {
+        "taskTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000
+        },
+        "maxConcurrency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retryPolicy": { "$ref": "#/definitions/retryPolicy" }
+      }
+    },
+    "retryPolicy": {
+      "type": "object",
+      "required": ["maxRetries", "backoffMs", "retryableCodes"],
+      "properties": {
+        "maxRetries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "backoffMs": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "retryableCodes": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "resourceLock": {
+      "type": "object",
+      "required": ["resourceId", "heldBy", "acquiredAt", "expiresAt"],
+      "properties": {
+        "resourceId": { "type": "string" },
+        "heldBy": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "acquiredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

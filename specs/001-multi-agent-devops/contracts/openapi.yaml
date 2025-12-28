@@ -1,0 +1,966 @@
+openapi: 3.1.0
+info:
+  title: Agentic DevOps System API
+  description: REST API for Multi-Agent DevOps Orchestration dashboard and agent communication
+  version: 1.0.0
+  contact:
+    name: DevOps Platform Team
+
+servers:
+  - url: /api
+    description: Next.js API Routes
+
+tags:
+  - name: Workflows
+    description: Workflow management operations
+  - name: Tasks
+    description: Task management operations
+  - name: Approvals
+    description: Approval gate operations
+  - name: Agents
+    description: Agent status and management
+  - name: Audit
+    description: Audit log and compliance operations
+  - name: State
+    description: System state operations
+
+paths:
+  /workflows:
+    get:
+      tags: [Workflows]
+      summary: List all workflows
+      description: Returns all workflows with optional filtering
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/WorkflowStatus'
+        - name: environment
+          in: query
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of workflows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workflows:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Workflow'
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+
+    post:
+      tags: [Workflows]
+      summary: Create a new workflow
+      description: Initiates a new DevOps workflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkflowRequest'
+      responses:
+        '201':
+          description: Workflow created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /workflows/{workflowId}:
+    get:
+      tags: [Workflows]
+      summary: Get workflow by ID
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}/start:
+    post:
+      tags: [Workflows]
+      summary: Start a pending workflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          description: Workflow not in pending state
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}/pause:
+    post:
+      tags: [Workflows]
+      summary: Pause a running workflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow paused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          description: Workflow not in running state
+
+  /workflows/{workflowId}/resume:
+    post:
+      tags: [Workflows]
+      summary: Resume a paused workflow
+      description: Requires appropriate role authorization
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comments:
+                  type: string
+                  description: Justification for resuming
+      responses:
+        '200':
+          description: Workflow resumed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '403':
+          description: Insufficient permissions to resume
+
+  /workflows/{workflowId}/abort:
+    post:
+      tags: [Workflows]
+      summary: Abort a workflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  description: Reason for aborting
+      responses:
+        '200':
+          description: Workflow aborted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+
+  /workflows/{workflowId}/tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks for a workflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+
+  /tasks/{taskId}:
+    get:
+      tags: [Tasks]
+      summary: Get task by ID
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tasks/{taskId}/report:
+    get:
+      tags: [Tasks]
+      summary: Get report for a task
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Task report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          description: Task or report not found
+
+  /approvals:
+    get:
+      tags: [Approvals]
+      summary: List approvals
+      description: Returns pending approvals filtered by user's role
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ApprovalStatus'
+      responses:
+        '200':
+          description: List of approvals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Approval'
+
+  /approvals/{approvalId}:
+    get:
+      tags: [Approvals]
+      summary: Get approval by ID
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+      responses:
+        '200':
+          description: Approval details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /approvals/{approvalId}/decide:
+    post:
+      tags: [Approvals]
+      summary: Make approval decision
+      description: Approve or reject an approval request
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approve, reject]
+                comments:
+                  type: string
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '400':
+          description: Approval not in pending state
+        '403':
+          description: Insufficient role permissions
+
+  /agents:
+    get:
+      tags: [Agents]
+      summary: List all agents
+      responses:
+        '200':
+          description: List of agents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Agent'
+
+  /agents/{agentId}:
+    get:
+      tags: [Agents]
+      summary: Get agent by ID
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: Agent details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /agents/{agentId}/heartbeat:
+    post:
+      tags: [Agents]
+      summary: Agent heartbeat
+      description: Used by agents to report liveness
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  $ref: '#/components/schemas/AgentStatus'
+                currentTaskId:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Heartbeat acknowledged
+
+  /audit/workflows/{workflowId}:
+    get:
+      tags: [Audit]
+      summary: Get audit trail for workflow
+      description: Returns complete decision chain for a workflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Audit trail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrail'
+
+  /audit/reports:
+    post:
+      tags: [Audit]
+      summary: Generate compliance report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startDate, endDate]
+              properties:
+                startDate:
+                  type: string
+                  format: date
+                endDate:
+                  type: string
+                  format: date
+                environment:
+                  $ref: '#/components/schemas/Environment'
+      responses:
+        '200':
+          description: Compliance report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplianceReport'
+
+  /state:
+    get:
+      tags: [State]
+      summary: Get current system state
+      description: Returns the complete state.json contents
+      responses:
+        '200':
+          description: Current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/State'
+
+  /state/stream:
+    get:
+      tags: [State]
+      summary: Stream state updates
+      description: Server-Sent Events stream for real-time state updates
+      responses:
+        '200':
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+components:
+  parameters:
+    WorkflowId:
+      name: workflowId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    ApprovalId:
+      name: approvalId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    AgentId:
+      name: agentId
+      in: path
+      required: true
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    WorkflowStatus:
+      type: string
+      enum: [pending, running, paused, completed, failed, aborted]
+
+    Environment:
+      type: string
+      enum: [sandbox, staging, production]
+
+    Workflow:
+      type: object
+      required: [id, name, status, environment, tasks, startedAt, initiatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/WorkflowStatus'
+        environment:
+          $ref: '#/components/schemas/Environment'
+        tasks:
+          type: array
+          items:
+            type: string
+            format: uuid
+        approvals:
+          type: array
+          items:
+            type: string
+            format: uuid
+        currentTask:
+          type: string
+          format: uuid
+          nullable: true
+        initiatedBy:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        error:
+          $ref: '#/components/schemas/WorkflowError'
+        branch:
+          type: string
+        metadata:
+          type: object
+
+    WorkflowError:
+      type: object
+      required: [code, message, taskId, timestamp]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        taskId:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        recoverable:
+          type: boolean
+
+    CreateWorkflowRequest:
+      type: object
+      required: [name, environment, tasks]
+      properties:
+        name:
+          type: string
+        environment:
+          $ref: '#/components/schemas/Environment'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskDefinition'
+        branch:
+          type: string
+        metadata:
+          type: object
+
+    TaskDefinition:
+      type: object
+      required: [agent, type, inputs]
+      properties:
+        agent:
+          $ref: '#/components/schemas/AgentType'
+        type:
+          $ref: '#/components/schemas/TaskType'
+        inputs:
+          type: object
+        requiresApproval:
+          type: boolean
+          default: false
+
+    AgentType:
+      type: string
+      enum: [orchestrator, builder, deployer, validator, monitor, auditor, notifier]
+
+    TaskType:
+      type: string
+      enum:
+        - build_image
+        - push_image
+        - terraform_plan
+        - terraform_apply
+        - kubectl_apply
+        - rollback
+        - validate_report
+        - validate_state
+        - configure_scrape
+        - check_health
+        - aggregate_logs
+        - generate_report
+        - send_approval_request
+        - send_alert
+        - send_completion
+
+    TaskStatus:
+      type: string
+      enum: [pending, waiting, running, success, failure, skipped]
+
+    Task:
+      type: object
+      required: [id, workflowId, agent, type, status, inputs, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflowId:
+          type: string
+          format: uuid
+        agent:
+          $ref: '#/components/schemas/AgentType'
+        type:
+          $ref: '#/components/schemas/TaskType'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        inputs:
+          type: object
+        outputs:
+          type: object
+          nullable: true
+        requiresApproval:
+          type: boolean
+        approvalId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        durationMs:
+          type: integer
+          nullable: true
+        retryCount:
+          type: integer
+        maxRetries:
+          type: integer
+
+    Report:
+      type: object
+      required: [taskId, agent, status, startedAt, completedAt, durationMs, inputs, outputs, errors, metrics, schemaVersion]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        agent:
+          $ref: '#/components/schemas/AgentType'
+        status:
+          type: string
+          enum: [success, failure, partial, skipped]
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+        inputs:
+          type: object
+        outputs:
+          type: object
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportError'
+        metrics:
+          $ref: '#/components/schemas/ReportMetrics'
+        schemaVersion:
+          type: string
+
+    ReportError:
+      type: object
+      required: [code, message, recoverable]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        stack:
+          type: string
+        recoverable:
+          type: boolean
+
+    ReportMetrics:
+      type: object
+      properties:
+        cpuPercent:
+          type: number
+        memoryMb:
+          type: number
+        networkBytes:
+          type: integer
+
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, rejected, expired]
+
+    ApprovalGateType:
+      type: string
+      enum:
+        - production_deploy
+        - infrastructure_destroy
+        - secrets_rotation
+        - database_migration
+        - pr_merge
+        - workflow_resume
+
+    HumanRole:
+      type: string
+      enum: [platform_owner, orchestrator_approver, operator, observer]
+
+    Approval:
+      type: object
+      required: [id, workflowId, taskId, gateType, requiredRole, status, requestedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflowId:
+          type: string
+          format: uuid
+        taskId:
+          type: string
+          format: uuid
+        gateType:
+          $ref: '#/components/schemas/ApprovalGateType'
+        requiredRole:
+          $ref: '#/components/schemas/HumanRole'
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        requestedAt:
+          type: string
+          format: date-time
+        decidedBy:
+          type: string
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        decision:
+          type: string
+          enum: [approve, reject]
+          nullable: true
+        comments:
+          type: string
+          nullable: true
+        timeoutSeconds:
+          type: integer
+        escalated:
+          type: boolean
+
+    AgentStatus:
+      type: string
+      enum: [idle, busy, offline, error]
+
+    Agent:
+      type: object
+      required: [id, type, status, capabilities, version, lastHeartbeat]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: '#/components/schemas/AgentType'
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskType'
+        version:
+          type: string
+        lastHeartbeat:
+          type: string
+          format: date-time
+        currentTaskId:
+          type: string
+          format: uuid
+          nullable: true
+        config:
+          $ref: '#/components/schemas/AgentConfig'
+
+    AgentConfig:
+      type: object
+      properties:
+        taskTimeoutMs:
+          type: integer
+        maxConcurrency:
+          type: integer
+        retryPolicy:
+          $ref: '#/components/schemas/RetryPolicy'
+
+    RetryPolicy:
+      type: object
+      properties:
+        maxRetries:
+          type: integer
+        backoffMs:
+          type: array
+          items:
+            type: integer
+        retryableCodes:
+          type: array
+          items:
+            type: string
+
+    State:
+      type: object
+      required: [version, lastUpdated, workflows]
+      properties:
+        version:
+          type: string
+        lastUpdated:
+          type: string
+          format: date-time
+        workflows:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Workflow'
+        tasks:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Task'
+        approvals:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Approval'
+        agents:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Agent'
+        locks:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ResourceLock'
+
+    ResourceLock:
+      type: object
+      required: [resourceId, heldBy, acquiredAt, expiresAt]
+      properties:
+        resourceId:
+          type: string
+        heldBy:
+          type: string
+          format: uuid
+        acquiredAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+
+    AuditTrail:
+      type: object
+      required: [workflowId, events]
+      properties:
+        workflowId:
+          type: string
+          format: uuid
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+
+    AuditEvent:
+      type: object
+      required: [timestamp, type, actor]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum:
+            - workflow_created
+            - workflow_started
+            - workflow_paused
+            - workflow_resumed
+            - workflow_completed
+            - workflow_failed
+            - workflow_aborted
+            - task_started
+            - task_completed
+            - task_failed
+            - approval_requested
+            - approval_granted
+            - approval_rejected
+        actor:
+          type: string
+        details:
+          type: object
+
+    ComplianceReport:
+      type: object
+      required: [generatedAt, period, summary]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        period:
+          type: object
+          properties:
+            startDate:
+              type: string
+              format: date
+            endDate:
+              type: string
+              format: date
+        summary:
+          type: object
+          properties:
+            totalWorkflows:
+              type: integer
+            completedWorkflows:
+              type: integer
+            failedWorkflows:
+              type: integer
+            totalApprovals:
+              type: integer
+            averageApprovalTime:
+              type: number
+        violations:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              workflowId:
+                type: string
+              description:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object

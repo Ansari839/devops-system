@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "workflow-definition.schema.json",
+  "title": "Workflow Definition",
+  "description": "JSON Schema for workflow definition files",
+  "type": "object",
+  "required": ["name", "environment", "tasks"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema reference"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "Human-readable workflow name"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "Detailed workflow description"
+    },
+    "environment": {
+      "type": "string",
+      "enum": ["sandbox", "staging", "production"],
+      "description": "Target deployment environment"
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/taskDefinition"
+      },
+      "description": "Ordered list of tasks to execute"
+    },
+    "rollback": {
+      "$ref": "#/definitions/rollbackConfig",
+      "description": "Rollback configuration"
+    },
+    "notifications": {
+      "$ref": "#/definitions/notificationConfig",
+      "description": "Notification settings"
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Additional workflow metadata"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "environment": { "const": "production" } }
+      },
+      "then": {
+        "properties": {
+          "tasks": {
+            "contains": {
+              "properties": {
+                "requiresApproval": { "const": true }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "taskDefinition": {
+      "type": "object",
+      "required": ["agent", "type", "inputs"],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "enum": ["builder", "deployer", "validator", "monitor", "auditor", "notifier"],
+          "description": "Agent type to execute this task"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "build_image", "push_image", "tag_image",
+            "terraform_plan", "terraform_apply", "kubectl_apply", "rollback",
+            "validate_report", "validate_state", "validate_contract",
+            "configure_scrape", "check_health", "collect_metrics", "check_alerts",
+            "aggregate_logs", "generate_report", "trace_workflow",
+            "send_approval_request", "send_alert", "send_completion"
+          ],
+          "description": "Task type/action to perform"
+        },
+        "inputs": {
+          "type": "object",
+          "description": "Input parameters for the task"
+        },
+        "requiresApproval": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether this task requires approval before execution"
+        },
+        "approvalGate": {
+          "$ref": "#/definitions/approvalGate",
+          "description": "Approval gate configuration (required if requiresApproval is true)"
+        }
+      },
+      "if": {
+        "properties": { "requiresApproval": { "const": true } }
+      },
+      "then": {
+        "required": ["approvalGate"]
+      }
+    },
+    "approvalGate": {
+      "type": "object",
+      "required": ["type", "requiredRole"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["production_deploy", "infrastructure_destroy", "secrets_rotation", "database_migration", "pr_merge"],
+          "description": "Type of approval gate"
+        },
+        "requiredRole": {
+          "type": "string",
+          "enum": ["platform_owner", "orchestrator_approver", "operator"],
+          "description": "Minimum role required to approve"
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 3600,
+          "description": "Timeout in seconds (0 = no timeout)"
+        }
+      }
+    },
+    "rollbackConfig": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether rollback is enabled"
+        },
+        "onHealthCheckFailure": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically rollback on health check failure"
+        },
+        "previousVersion": {
+          "type": "string",
+          "description": "Version to rollback to"
+        }
+      }
+    },
+    "notificationConfig": {
+      "type": "object",
+      "properties": {
+        "onApprovalRequired": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["slack", "email", "webhook", "pagerduty"]
+          },
+          "description": "Channels to notify when approval is required"
+        },
+        "onComplete": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["slack", "email", "webhook"]
+          },
+          "description": "Channels to notify on completion"
+        },
+        "onFailure": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["slack", "email", "webhook", "pagerduty"]
+          },
+          "description": "Channels to notify on failure"
+        }
+      }
+    }
+  }
+}

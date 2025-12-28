@@ -1,0 +1,469 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "events.schema.json",
+  "title": "Agent Event Schema",
+  "description": "JSON Schema for agent-to-orchestrator messaging events",
+  "definitions": {
+    "baseEvent": {
+      "type": "object",
+      "required": ["eventId", "timestamp", "source", "type"],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Unique event identifier"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 timestamp when event was created"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["orchestrator", "builder", "deployer", "validator", "monitor", "auditor", "notifier"],
+          "description": "Agent that generated this event"
+        },
+        "correlationId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Workflow or task ID for event correlation"
+        }
+      }
+    },
+    "taskAssigned": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "task.assigned"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["taskId", "workflowId", "agent", "taskType", "inputs"],
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "agent": {
+                  "type": "string",
+                  "enum": ["builder", "deployer", "validator", "monitor", "auditor", "notifier"]
+                },
+                "taskType": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                },
+                "timeout": {
+                  "type": "integer",
+                  "description": "Task timeout in milliseconds"
+                },
+                "retryPolicy": {
+                  "type": "object",
+                  "properties": {
+                    "maxRetries": { "type": "integer" },
+                    "backoffMs": {
+                      "type": "array",
+                      "items": { "type": "integer" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "taskStarted": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "task.started"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["taskId", "workflowId"],
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "taskProgress": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "task.progress"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["taskId", "workflowId", "progress"],
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "progress": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Progress percentage"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "Human-readable progress message"
+                },
+                "details": {
+                  "type": "object",
+                  "description": "Additional progress details"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "taskCompleted": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "task.completed"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["taskId", "workflowId", "status", "report"],
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["success", "failure", "partial", "skipped"]
+                },
+                "report": {
+                  "$ref": "#/definitions/report"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "taskFailed": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "task.failed"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["taskId", "workflowId", "error"],
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "error": {
+                  "$ref": "#/definitions/error"
+                },
+                "retryCount": {
+                  "type": "integer"
+                },
+                "willRetry": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "approvalRequired": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "approval.required"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["approvalId", "workflowId", "taskId", "gateType", "requiredRole"],
+              "properties": {
+                "approvalId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "gateType": {
+                  "type": "string",
+                  "enum": ["production_deploy", "infrastructure_destroy", "secrets_rotation", "database_migration", "pr_merge", "workflow_resume"]
+                },
+                "requiredRole": {
+                  "type": "string",
+                  "enum": ["platform_owner", "orchestrator_approver", "operator"]
+                },
+                "context": {
+                  "type": "object",
+                  "description": "Additional context for the approval decision"
+                },
+                "timeoutSeconds": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "approvalDecided": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "approval.decided"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["approvalId", "decision", "decidedBy"],
+              "properties": {
+                "approvalId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": ["approve", "reject"]
+                },
+                "decidedBy": {
+                  "type": "string"
+                },
+                "comments": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "workflowStateChanged": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "workflow.state_changed"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["workflowId", "previousStatus", "newStatus"],
+              "properties": {
+                "workflowId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "previousStatus": {
+                  "type": "string",
+                  "enum": ["pending", "running", "paused", "completed", "failed", "aborted"]
+                },
+                "newStatus": {
+                  "type": "string",
+                  "enum": ["pending", "running", "paused", "completed", "failed", "aborted"]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "agentHeartbeat": {
+      "allOf": [
+        { "$ref": "#/definitions/baseEvent" },
+        {
+          "type": "object",
+          "required": ["type", "payload"],
+          "properties": {
+            "type": {
+              "const": "agent.heartbeat"
+            },
+            "payload": {
+              "type": "object",
+              "required": ["agentId", "status"],
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["idle", "busy", "error"]
+                },
+                "currentTaskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "metrics": {
+                  "type": "object",
+                  "properties": {
+                    "cpuPercent": { "type": "number" },
+                    "memoryMb": { "type": "number" },
+                    "uptime": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "report": {
+      "type": "object",
+      "required": ["taskId", "agent", "status", "startedAt", "completedAt", "durationMs", "inputs", "outputs", "errors", "metrics", "schemaVersion"],
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "agent": {
+          "type": "string",
+          "enum": ["orchestrator", "builder", "deployer", "validator", "monitor", "auditor", "notifier"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "failure", "partial", "skipped"]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inputs": {
+          "type": "object"
+        },
+        "outputs": {
+          "type": "object"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/error"
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "cpuPercent": { "type": "number" },
+            "memoryMb": { "type": "number" },
+            "networkBytes": { "type": "integer" }
+          }
+        },
+        "schemaVersion": {
+          "type": "string"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "recoverable"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Error code for categorization"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable error message"
+        },
+        "stack": {
+          "type": "string",
+          "description": "Stack trace if available"
+        },
+        "recoverable": {
+          "type": "boolean",
+          "description": "Whether this error is recoverable"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/definitions/taskAssigned" },
+    { "$ref": "#/definitions/taskStarted" },
+    { "$ref": "#/definitions/taskProgress" },
+    { "$ref": "#/definitions/taskCompleted" },
+    { "$ref": "#/definitions/taskFailed" },
+    { "$ref": "#/definitions/approvalRequired" },
+    { "$ref": "#/definitions/approvalDecided" },
+    { "$ref": "#/definitions/workflowStateChanged" },
+    { "$ref": "#/definitions/agentHeartbeat" }
+  ]
+}

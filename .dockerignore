@@ -1,0 +1,38 @@
+# Dependencies (rebuild in container)
+node_modules/
+
+# Git
+.git/
+.gitignore
+
+# Build artifacts
+dist/
+build/
+.next/
+
+# Development files
+.devops/
+.specify/
+specs/
+history/
+docs/
+tests/
+coverage/
+
+# Environment files
+.env*
+!.env.example
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Docker files (avoid recursive)
+Dockerfile*
+docker-compose*
+.dockerignore

@@ -1,0 +1,47 @@
+{
+  "$schema": "../schemas/workflow-definition.schema.json",
+  "name": "Build and Deploy to Sandbox",
+  "description": "Build Docker image and deploy to sandbox Kubernetes cluster",
+  "environment": "sandbox",
+  "tasks": [
+    {
+      "agent": "builder",
+      "type": "build_image",
+      "inputs": {
+        "dockerfile": "./Dockerfile",
+        "context": ".",
+        "tag": "app:${GIT_SHA}"
+      }
+    },
+    {
+      "agent": "builder",
+      "type": "push_image",
+      "inputs": {
+        "image": "app:${GIT_SHA}",
+        "registry": "${REGISTRY_URL}"
+      }
+    },
+    {
+      "agent": "deployer",
+      "type": "kubectl_apply",
+      "inputs": {
+        "manifest": "./k8s/sandbox/deployment.yaml",
+        "namespace": "sandbox",
+        "imageTag": "${GIT_SHA}"
+      }
+    },
+    {
+      "agent": "monitor",
+      "type": "check_health",
+      "inputs": {
+        "endpoint": "http://app.sandbox.svc.cluster.local/health",
+        "timeout": 60000,
+        "retries": 3
+      }
+    }
+  ],
+  "notifications": {
+    "onComplete": ["slack"],
+    "onFailure": ["slack", "email"]
+  }
+}

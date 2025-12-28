@@ -1,0 +1,58 @@
+{
+  "$schema": "../schemas/workflow-definition.schema.json",
+  "name": "Production Deployment",
+  "description": "Deploy verified image to production with approval gates",
+  "environment": "production",
+  "tasks": [
+    {
+      "agent": "validator",
+      "type": "validate_report",
+      "inputs": {
+        "reportType": "staging_deployment",
+        "requiredStatus": "success"
+      }
+    },
+    {
+      "agent": "deployer",
+      "type": "kubectl_apply",
+      "inputs": {
+        "manifest": "./k8s/production/deployment.yaml",
+        "namespace": "production",
+        "imageTag": "${VERIFIED_IMAGE_TAG}"
+      },
+      "requiresApproval": true,
+      "approvalGate": {
+        "type": "production_deploy",
+        "requiredRole": "orchestrator_approver",
+        "timeoutSeconds": 3600
+      }
+    },
+    {
+      "agent": "monitor",
+      "type": "check_health",
+      "inputs": {
+        "endpoint": "http://app.production.svc.cluster.local/health",
+        "timeout": 120000,
+        "retries": 5
+      }
+    },
+    {
+      "agent": "auditor",
+      "type": "generate_report",
+      "inputs": {
+        "reportType": "deployment_summary",
+        "includeMetrics": true
+      }
+    }
+  ],
+  "rollback": {
+    "enabled": true,
+    "onHealthCheckFailure": true,
+    "previousVersion": "${PREVIOUS_IMAGE_TAG}"
+  },
+  "notifications": {
+    "onApprovalRequired": ["slack", "email"],
+    "onComplete": ["slack"],
+    "onFailure": ["slack", "email", "pagerduty"]
+  }
+}

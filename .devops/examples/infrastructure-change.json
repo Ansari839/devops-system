@@ -1,0 +1,52 @@
+{
+  "$schema": "../schemas/workflow-definition.schema.json",
+  "name": "Infrastructure Change",
+  "description": "Apply Terraform infrastructure changes with plan review",
+  "environment": "staging",
+  "tasks": [
+    {
+      "agent": "deployer",
+      "type": "terraform_plan",
+      "inputs": {
+        "workingDir": "./terraform/staging",
+        "varFile": "staging.tfvars"
+      }
+    },
+    {
+      "agent": "validator",
+      "type": "validate_state",
+      "inputs": {
+        "validatePlan": true,
+        "checkDestructive": true
+      }
+    },
+    {
+      "agent": "deployer",
+      "type": "terraform_apply",
+      "inputs": {
+        "workingDir": "./terraform/staging",
+        "varFile": "staging.tfvars",
+        "autoApprove": false
+      },
+      "requiresApproval": true,
+      "approvalGate": {
+        "type": "infrastructure_destroy",
+        "requiredRole": "platform_owner",
+        "timeoutSeconds": 7200
+      }
+    },
+    {
+      "agent": "auditor",
+      "type": "aggregate_logs",
+      "inputs": {
+        "sources": ["terraform", "kubernetes"],
+        "timeRange": "last_hour"
+      }
+    }
+  ],
+  "notifications": {
+    "onApprovalRequired": ["slack", "email"],
+    "onComplete": ["slack"],
+    "onFailure": ["slack", "email"]
+  }
+}

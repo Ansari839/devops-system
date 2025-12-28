@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "report.schema.json",
+  "title": "Agent Report",
+  "description": "JSON Schema for agent task reports",
+  "type": "object",
+  "required": [
+    "taskId",
+    "agent",
+    "status",
+    "startedAt",
+    "completedAt",
+    "durationMs",
+    "inputs",
+    "outputs",
+    "errors",
+    "metrics",
+    "schemaVersion"
+  ],
+  "properties": {
+    "taskId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Task ID this report belongs to"
+    },
+    "agent": {
+      "type": "string",
+      "enum": ["orchestrator", "builder", "deployer", "validator", "monitor", "auditor", "notifier"],
+      "description": "Agent that generated this report"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["success", "failure", "partial", "skipped"],
+      "description": "Report status"
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp when task started"
+    },
+    "completedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp when task completed"
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Duration in milliseconds"
+    },
+    "inputs": {
+      "type": "object",
+      "description": "Input parameters that were used"
+    },
+    "outputs": {
+      "type": "object",
+      "description": "Output data produced"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/reportError"
+      },
+      "description": "Errors encountered (empty array if none)"
+    },
+    "metrics": {
+      "$ref": "#/definitions/reportMetrics",
+      "description": "Performance metrics"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Schema version for backward compatibility"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "status": { "const": "failure" } }
+      },
+      "then": {
+        "properties": {
+          "errors": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "reportError": {
+      "type": "object",
+      "required": ["code", "message", "recoverable"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Error code for categorization"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable error message"
+        },
+        "stack": {
+          "type": "string",
+          "description": "Stack trace if available"
+        },
+        "recoverable": {
+          "type": "boolean",
+          "description": "Whether this error is recoverable"
+        }
+      }
+    },
+    "reportMetrics": {
+      "type": "object",
+      "properties": {
+        "cpuPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "CPU usage percentage (0-100)"
+        },
+        "memoryMb": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Memory usage in megabytes"
+        },
+        "networkBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Network bytes transferred"
+        }
+      }
+    }
+  }
+}
