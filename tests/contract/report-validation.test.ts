@@ -160,7 +160,10 @@ describe('Report Schema Validation', () => {
       const timestamp = '2024-01-15T10:00:00Z';
       const parsed = new Date(timestamp);
 
-      expect(parsed.toISOString()).toBe(timestamp);
+      // Verify the timestamp is valid and parseable
+      expect(isNaN(parsed.getTime())).toBe(false);
+      // toISOString() includes milliseconds, so compare without them
+      expect(parsed.toISOString().replace('.000Z', 'Z')).toBe(timestamp);
     });
 
     it('should validate durationMs is non-negative', () => {
